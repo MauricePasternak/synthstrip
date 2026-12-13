@@ -9,6 +9,8 @@ from typing import Annotated
 
 import typer
 
+from ._nifti import Geometry, resolved_input
+
 app = typer.Typer(
     add_completion=False,
     pretty_exceptions_enable=False,
@@ -39,6 +41,7 @@ def masked_image(source, mask_path, output):
 @app.command()
 def main(
     image: Annotated[Path, typer.Option("-i", "--image", exists=True, dir_okay=False)],
+    geometry: Geometry = "auto",
     out: Annotated[Path | None, typer.Option("-o", "--out")] = None,
     mask: Annotated[Path | None, typer.Option("-m", "--mask")] = None,
     sdt: Annotated[Path | None, typer.Option("-d", "--sdt")] = None,
@@ -63,12 +66,12 @@ def main(
     from synthstrip.inference import run
 
     try:
-        with TemporaryDirectory(prefix="synthstrip-") as tmp:
+        with resolved_input(image, geometry) as source, TemporaryDirectory(prefix="synthstrip-") as tmp:
             internal_mask = Path(tmp) / "mask.nii.gz"
             internal_sdt = Path(tmp) / "sdt.nii.gz" if sdt else None
             run(
                 SimpleNamespace(
-                    image=str(image),
+                    image=str(source),
                     mask=str(internal_mask),
                     sdt=str(internal_sdt) if sdt else None,
                     gpu=gpu,
@@ -78,7 +81,7 @@ def main(
                 )
             )
             if out:
-                masked_image(image, internal_mask, out)
+                masked_image(source, internal_mask, out)
             if mask:
                 shutil.copyfile(internal_mask, mask)
             if sdt:
